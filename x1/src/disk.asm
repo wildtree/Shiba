@@ -101,6 +101,9 @@ FDC_FORCE       EQU 0xD0        ; いまのコマンドをやめる
 ;   出力: Z = 準備できた / NZ = ディスクがない (FDCERR = ステータス)
 ;   ディスクのないドライブはずっとノットレディのままなので、1 秒ほどで
 ;   あきらめる。
+;   レディ待ちとシーク待ちのあいだは VBPOLL で音を進める。セクタを読み書き
+;   するあいだ (長くても 1 回転 0.2 秒) は、1 バイト 32us のうちに受け渡さないと
+;   データを取りこぼすので、音の処理をはさまない。
 ; ---------------------------------------------------------------------
 DSTART:
         LD      A,(HSDRIVE)
@@ -111,11 +114,13 @@ DSTART:
         LD      A,FDC_FORCE
         OUT     (C),A
         CALL    DSHORT
-        LD      HL,0                    ; 65536 回 (1 回 50 サイクルほど = 0.8 秒)
+        ; 待つあいだも帰線を数えて音を進める (止めると同じ音が鳴り続ける)
+        LD      HL,20000                ; 1 回 170 サイクルほど = 0.85 秒
 .rdy:
         IN      A,(C)
         RLA
         JR      NC,.ready
+        CALL    VBPOLL
         DEC     HL
         LD      A,H
         OR      L
@@ -125,26 +130,60 @@ DSTART:
         OR      0x80                    ; NZ
         RET
 .ready:
+        ; 前にこのドライブを記録のシリンダへ動かしていれば、リストアは要らない
+        ; (起動後にヘッドを動かすのはここだけ。ディスクを入れ替えても動かない)
+        CALL    DHEADP
+        LD      A,(HL)
+        OR      A
+        JR      NZ,.known
         LD      A,FDC_RESTORE
         CALL    DTYPE1
-        RET     NZ
+        JR      NZ,.fail
+        JR      .seek
+.known:
+        LD      BC,P_FDC_TRK            ; トラックレジスタは全ドライブで 1 つなので入れなおす
+        LD      A,FDC_CYL
+        OUT     (C),A
+.seek:
         LD      BC,P_FDC_DAT
         LD      A,FDC_CYL
         OUT     (C),A
         LD      A,FDC_SEEK
-        JP      DTYPE1
+        CALL    DTYPE1
+        JR      NZ,.fail
+        CALL    DHEADP
+        LD      (HL),1
+        XOR     A
+        RET
+.fail:
+        CALL    DHEADP
+        LD      (HL),0
+        OR      1                       ; NZ
+        RET
+
+; DHEADP - HL = DHEAD + HSDRIVE
+DHEADP:
+        LD      A,(HSDRIVE)
+        LD      HL,DHEAD
+        ADD     A,L
+        LD      L,A
+        RET     NC
+        INC     H
+        RET
 
 ; DTYPE1 - シークなどのコマンド A を出して終わるのを待つ。Z = 終わった
 DTYPE1:
         LD      BC,P_FDC_CMD
         OUT     (C),A
         CALL    DSHORT
+        ; リストアとシークは 1 秒近くかかるので、待つあいだも音を進める
         LD      HL,0
-        LD      D,4                     ; 4 x 65536 回 (最大 3 秒ほど)
+        LD      D,2                     ; 2 x 65536 回 (最大 5 秒ほど)
 .w:
         IN      A,(C)
         RRA
         JR      NC,.done
+        CALL    VBPOLL
         DEC     HL
         LD      A,H
         OR      L

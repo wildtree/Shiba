@@ -686,5 +686,7 @@ PSGVOL          EQU _V          ; 3: PSG の BGM の音量 (チャンネル B, C
 _V              EQU _V + 3
 VBFRAC          EQU _V          ; 帰線の数の端数 (61.9Hz -> 60Hz)
 _V              EQU _V + 1
+DHEAD           EQU _V          ; 2: ドライブ 1 / 2 のヘッドが記録のシリンダにあれば 1
+_V              EQU _V + 2
 VARS2_END       EQU _V
         ASSERT  VARS2_END <= VARS2 + 0x100, "X1 の変数が多すぎます"
