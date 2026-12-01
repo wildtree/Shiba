@@ -21,6 +21,7 @@ import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, '..', 'src', 'gen_spr.asm')
+OUT2 = os.path.join(HERE, '..', 'src', 'gen_sprc.asm')
 
 
 def sprite_routine(name, base, body):
@@ -58,6 +59,71 @@ def sprite_routine(name, base, body):
     return out
 
 
+def opaque_routine(name, width):
+    """不透明な絵の 1 プレーンぶん (8 行 x width バイト) を流し込む。
+    入力: HL = 絵, D = 左上の VRAM の上位 (プレーン込み), E = 下位。
+    マスの行にそろっているので、1 行下は上位に 8 を足すだけ。
+    1 行の中では桁あふれがありうるので INC BC で進める。HL は次へ進めて返す。"""
+    out = [name + ':']
+    for r in range(8):
+        out += ['        LD      B,D', '        LD      C,E']
+        for k in range(width):
+            out += ['        LD      A,(HL)', '        OUT     (C),A', '        INC     HL']
+            if k < width - 1:
+                out.append('        INC     BC')
+        if r < 7:
+            out += ['        LD      A,D', '        ADD     A,8', '        LD      D,A']
+    out.append('        RET')
+    return out
+
+
+def sprite_color_routine(color):
+    """色 color のスプライトを 3 プレーンまとめて描く (SPRC0..SPRC7)。
+    入力: IX = 絵, IY = SPRROWS。1 バイト列ごとにマスクを 1 回だけ読み、
+    行ごとに D / E / H に青 / 赤 / 緑の上位バイトを用意して B を入れ替える。
+    左右のバイトは INC C で進むので、行の左が xxFFh のときは使えない
+    (DRAWSPR が確かめて、そのときはプレーンごとのルーチンを使う)。
+    壊す: AF, BC, DE, HL"""
+    out = ['SPRC%d:' % color]
+    for r in range(8):
+        out += [
+            '        LD      C,(IY+%d)' % (2 * r),
+            '        LD      A,(IY+%d)' % (2 * r + 1),
+            '        LD      D,A',
+            '        ADD     A,0x40',
+            '        LD      E,A',
+            '        ADD     A,0x40',
+            '        LD      H,A',
+        ]
+        for half in range(2):
+            k = 2 * r + half
+            o = 4 * k
+            skip = '.s%d' % k
+            out += [
+                '        LD      A,(IX+%d)' % o,
+                '        OR      A',
+                '        JR      Z,%s' % skip,
+                '        CPL',
+                '        LD      L,A',
+            ]
+            for plane, reg in ((0, 'D'), (1, 'E'), (2, 'H')):
+                base = 1 if plane == 0 else 2
+                out += [
+                    '        LD      B,%s' % reg,
+                    '        IN      A,(C)',
+                    '        AND     L',
+                    '        OR      (IX+%d)' % (o + base),
+                ]
+                if (color >> plane) & 1:
+                    out.append('        OR      (IX+%d)' % (o + 3))
+                out.append('        OUT     (C),A')
+            out.append(skip + ':')
+            if half == 0:
+                out.append('        INC     C')
+    out.append('        RET')
+    return out
+
+
 def main():
     lines = [
         '; build.py (tools/gfxgen.py) が生成しています。直接編集しないこと。',
@@ -68,7 +134,22 @@ def main():
     lines += sprite_routine('SPRN0', 1, False) + ['']
     lines += sprite_routine('SPRB1', 2, True) + ['']
     lines += sprite_routine('SPRN1', 2, False) + ['']
+    lines += ['; 不透明な絵の 1 プレーンぶん (車 = 4 バイト幅、道路のマス = 2 バイト幅)']
+    lines += opaque_routine('OPQPL2', 2) + ['']
+    lines += opaque_routine('OPQPL4', 4) + ['']
     with open(OUT, 'w', encoding='utf-8', newline='\r\n') as f:
+        f.write('\n'.join(lines) + '\n')
+    # 色ごとのスプライト (E000h- に置く)
+    lines = [
+        '; build.py (tools/gfxgen.py) が生成しています。直接編集しないこと。',
+        '; 16x8 スプライトを 3 プレーンまとめて描く、体の色ごとのルーチン。説明は tools/gfxgen.py',
+        '',
+        'SPRCTBL:        DW      ' + ', '.join('SPRC%d' % c for c in range(8)),
+        '',
+    ]
+    for c in range(8):
+        lines += sprite_color_routine(c) + ['']
+    with open(OUT2, 'w', encoding='utf-8', newline='\r\n') as f:
         f.write('\n'.join(lines) + '\n')
 
 

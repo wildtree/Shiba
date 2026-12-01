@@ -23,6 +23,9 @@ GAME_ENTRY:
         LD      HL,GAME_END
         LD      DE,HIGH_START
         LD      BC,HIGH_END-HIGH_START
+        LDIR                            ; HL はそのまま次の部分を指す
+        LD      DE,HIGH2_START
+        LD      BC,HIGH2_END-HIGH2_START
         LDIR
         ; 変数の置き場をすべて 0 にしておく
         LD      HL,VARS
@@ -601,5 +604,16 @@ HIGH_START:
         INCLUDE "gen_spr.asm"             ; スプライトの展開したルーチン (gfx.asm)
         INCLUDE "disk.asm"
 HIGH_END:
-        ASSERT  HIGH_END <= NM_MASK, "裏の部分が夜の面の配列にかかります"
-        ASSERT  GAME_END + HIGH_END - HIGH_START <= VARS, "読み込むと変数の領域にかかります"
+        ASSERT  HIGH_END <= NM_MASK, "C000h- の部分が夜の面の配列にかかります"
+
+; ---------------------------------------------------------------------
+; E000h- で動く部分 (色ごとのスプライト)。これも本体のうしろに続けて置いて写す。
+; ---------------------------------------------------------------------
+        ORG     HIGH2_ORG
+HIGH2_START:
+        INCLUDE "gen_sprc.asm"
+HIGH2_END:
+        ASSERT  HIGH2_END <= 0xFE00, "E000h- の部分が大きすぎます"
+        ; 読み込む範囲はスタック (BD00h-) より下に。起動直後に写し終えるまで
+        ; 変数と配列の場所にも重なっているが、写したあとで消すのでかまわない
+        ASSERT  GAME_END + HIGH_END - HIGH_START + HIGH2_END - HIGH2_START <= 0xBD00, "読み込む範囲がスタックにかかります"

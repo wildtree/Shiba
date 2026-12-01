@@ -121,8 +121,11 @@ def main(argv=None):
     end = syms['GAME_END']
     # C000h- で動く部分は本体のすぐうしろに続けて置き、起動後に写す
     hs, he = syms['HIGH_START'], syms['HIGH_END']
-    body = bytes(img[org:end]) + bytes(img[hs:he])
+    h2s, h2e = syms['HIGH2_START'], syms['HIGH2_END']
+    body = bytes(img[org:end]) + bytes(img[hs:he]) + bytes(img[h2s:h2e])
     say("うしろの部分: %04Xh - %04Xh  %d バイト (読み込み先 %04Xh)" % (hs, he, he - hs, end))
+    say("うしろの部分 2: %04Xh - %04Xh  %d バイト (読み込み先 %04Xh)"
+        % (h2s, h2e, h2e - h2s, end + he - hs))
     nsec = (len(body) + SECTOR - 1) // SECTOR
     say("本体: %04Xh - %04Xh  %d バイト (%d セクタ)" % (org, end, len(body), nsec))
     if org + nsec * SECTOR > 0xFE00:

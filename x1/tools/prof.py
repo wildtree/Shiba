@@ -50,6 +50,10 @@ def main(argv=None):
                                                 'src', 'game.asm'))
     lo, hi = sym['GAME_ENTRY'], sym['GAME_END']
     amap = build_map(sym, lo, hi)
+    hlo, hhi = sym['HIGH_START'], sym['HIGH_END']
+    hmap = build_map(sym, hlo, hhi)              # C000h- に写した部分
+    h2lo, h2hi = sym['HIGH2_START'], sym['HIGH2_END']
+    h2map = build_map(sym, h2lo, h2hi)           # E000h- に写した部分
 
     m = x1emu.X1(disk=d88.Disk.load(args.disk))
     m.boot_ipl()
@@ -83,10 +87,15 @@ def main(argv=None):
     wait_cycles = 0
     while ticks < args.ticks:
         pc = m.cpu.pc
-        if pc < lo or pc >= hi:
+        if lo <= pc < hi:
+            name = amap[pc - lo]
+        elif hlo <= pc < hhi:
+            name = hmap[pc - hlo]
+        elif h2lo <= pc < h2hi:
+            name = h2map[pc - h2lo]
+        else:
             print("暴走 PC=%04X" % pc)
             break
-        name = amap[pc - lo]
         c0 = m.cpu.cycles
         m.cpu.step()
         d = m.cpu.cycles - c0

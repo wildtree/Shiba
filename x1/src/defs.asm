@@ -121,12 +121,14 @@ WAKEPEE         EQU 3
 ;   C000-      night.asm と path.asm (起動時に本体のうしろから写す)
 ;   D800-DB1F  夜の面の暗さ (NM_MASK, 800)
 ;   DC00-DF1F  夜の面の印のマス (NM_IND, 800)
+;   E000-      色ごとのスプライト (gen_sprc.asm。これも起動時に写す)
 ; X1 の VRAM は I/O 空間にあるので、メモリはすべてふつうの RAM。
 ; IPL は FE00h- をワークに使うので、読み込む範囲はそれより下に収める。
 
 GAME_ORG        EQU 0x0100
 STACK_TOP       EQU 0xC000
 HIGH_ORG        EQU 0xC000      ; 本体のうしろから写すコード
+HIGH2_ORG       EQU 0xE000      ; 同じく (色ごとのスプライト)
 NM_MASK         EQU 0xD800
 NM_IND          EQU 0xDC00
 NM_PGX          EQU 0x04        ; NM_MASK と NM_IND の上位バイトの違い

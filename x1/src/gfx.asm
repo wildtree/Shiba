@@ -154,6 +154,10 @@ TEXTCLR:
         JR      NZ,.t
         RET
 
+; JPHL - HL へ飛ぶ (CALL JPHL で HL のルーチンを呼ぶ)
+JPHL:
+        JP      (HL)
+
 ; ---------------------------------------------------------------------
 ; VDOWN - BC を 1 ドット下のアドレスにする (文字の行をまたいでもよい)
 ;   ラスタは上位バイトの bit3-5。7 から増えるとプレーンのビットに桁が
@@ -401,20 +405,46 @@ DRAWSPR:
         ADD     HL,BC
         LD      IY,SPRROWS
         LD      D,8
+        LD      B,0                     ; 行の左が xxFFh になったら 1 以上
 .rows:
         LD      A,(HL)
         INC     HL
         ADD     A,E
         LD      (IY+0),A
+        LD      C,A
         LD      A,(HL)
         INC     HL
         ADC     A,0
         LD      (IY+1),A
+        INC     C
+        JR      NZ,.nff
+        INC     B
+.nff:
         INC     IY
         INC     IY
         DEC     D
         JR      NZ,.rows
         LD      IY,SPRROWS
+        ; ふつうは色ごとのルーチン (3 プレーンまとめて。E000h- の gen_sprc.asm)
+        LD      A,B
+        OR      A
+        JR      NZ,.planes
+        LD      A,(GFX_COL)
+        AND     7
+        ADD     A,A
+        LD      L,A
+        LD      H,0
+        LD      DE,SPRCTBL
+        ADD     HL,DE
+        LD      A,(HL)
+        INC     HL
+        LD      H,(HL)
+        LD      L,A
+        CALL    JPHL
+        POP     IY
+        RET
+.planes:
+        ; 行の左が xxFFh のときは右のバイトで上位が変わるので、プレーンごとに描く
         ; --- 青: 下地 = 輪郭 | 白 ---
         LD      H,0x00
         LD      A,(GFX_COL)
@@ -452,11 +482,45 @@ DRAWSPR:
 ;         DE = 書き込み先 VRAM (左上)
 ;   壊す: すべて
 ; ---------------------------------------------------------------------
+;   車と道路のマスはいつも文字の行にそろっている (ラスタ 0 から始まる) ので、
+;   そのときは展開したルーチン (gen_spr.asm の OPQPL2 / OPQPL4) で描く。
+;   そろっていないとき (HUD の顔など) だけ、行をまたぐのを直しながら描く。
+; ---------------------------------------------------------------------
 BLITOPQ2:
+        CALL    VBPOLL
+        LD      A,D
+        AND     0x38
         LD      A,2
-        JR      BLITOPQ
+        JR      NZ,BLITOPQ
+        PUSH    IX                      ; 車を描くループは IX を使っている
+        LD      IX,OPQPL2
+        JR      BLITFAST
 BLITOPQ4:
+        CALL    VBPOLL
+        LD      A,D
+        AND     0x38
         LD      A,4
+        JR      NZ,BLITOPQ
+        PUSH    IX
+        LD      IX,OPQPL4
+; BLITFAST - 3 プレーンぶん IX のルーチンを呼ぶ (HL = 絵, DE = VRAM)
+;   呼ぶ前に IX をスタックに積んでおくこと (ここで戻す)
+BLITFAST:
+        LD      (OPQ_VA),DE
+        CALL    JPIX                    ; 青
+        LD      DE,(OPQ_VA)
+        LD      A,D
+        ADD     A,0x40
+        LD      D,A
+        CALL    JPIX                    ; 赤
+        LD      DE,(OPQ_VA)
+        LD      A,D
+        ADD     A,0x80
+        LD      D,A
+        CALL    JPIX                    ; 緑
+        POP     IX
+        RET
+; BLITOPQ - 文字の行にそろっていないとき。A = 幅 (バイト)
 BLITOPQ:
         PUSH    AF
         CALL    VBPOLL
