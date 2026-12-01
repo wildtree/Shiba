@@ -100,7 +100,9 @@ def main():
         print("■ ファイルがない")
         err = quiet_build(['-o', disk, '--keep-records'])
         check(err is None and os.path.exists(disk), "まっさらな記録で作れた")
-        check(records.read_disk(d88.Disk.load(disk)) is None, "記録はまだなし")
+        rec0 = records.read_disk(d88.Disk.load(disk))
+        check(rec0 is not None and rec0.magic == records.CURRENT_MAGIC and not rec0.ach
+              and rec0.scores == records.defaults_from_image(img, sym), "最初の表が今の形で入っている")
 
         print("■ 今の形の記録を引き継ぐ")
         sec, table = v2_sector()
@@ -112,9 +114,10 @@ def main():
         hs, ach = game_reads(disk, sym)
         check(hs == sec[1:81] and ach == sec[81:85], "ゲームが同じ記録を読む")
 
-        print("■ --keep-records なしなら記録は消える (今までどおり)")
+        print("■ --keep-records なしなら記録は最初の表に戻る (今までどおり)")
         quiet_build(['-o', disk])
-        check(records.read_disk(d88.Disk.load(disk)) is None, "記録なしになった")
+        check(records.read_disk(d88.Disk.load(disk)).scores == records.defaults_from_image(img, sym),
+              "最初の表になった")
 
         print("■ 最初の版の形 (目印 8Ah) を変換する")
         b = bytearray(256)

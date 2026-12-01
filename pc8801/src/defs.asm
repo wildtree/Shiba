@@ -114,6 +114,7 @@ BOSSEVERY       EQU 8
 FIRSTEXTEND     EQU 20000       ; 最初の 1UP
 EXTENDEVERY     EQU 40000       ; そのあとの 1UP の間隔
 AIBUDGET        EQU 1           ; 1 ティックに考え直す敵の数
+AI_EXMAX        EQU 3           ; 3 本目の候補を正確に判定する数
 FLUSHBUDGET     EQU 64          ; 1 ティックに描き直すマスの上限
 EVALQUICK       EQU 260         ; AI の下見でこれより広い箱は概算にする
 WAKEWALK        EQU 2

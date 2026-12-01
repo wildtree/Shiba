@@ -2,7 +2,10 @@
 ; disk.asm - ハイスコアをディスクに保存する
 ; =====================================================================
 ; 論理トラック 78 (シリンダ 39 / 表) のセクタ 1 を使う。
-; 書き込み禁止のディスクでも落ちないように、結果ステータスは見るだけ。
+; ドライブ 2 に柴犬陣取りの記録があるディスク (目印 HS_MAGIC2 か HS_MAGIC)
+; が入っていれば、そちらを読み書きする。なければドライブ 1 (起動ディスク)。
+; ほかのディスクを壊さないように、記録の目印がないディスクには書かない。
+; 書き込み禁止のディスクでも落ちないように、書いた結果は見るだけ。
 ;   +0      目印 (HS_MAGIC2)
 ;   +1..80  ハイスコア 10 件 x 8 バイト (点 3 / 名前 3 / ステージ 1 / 予備)
 ;   +81..83 実績 24 個のビット
@@ -19,25 +22,12 @@ HS_MAGIC2       EQU 0x8B
 ; LOADHISCORE - ディスクからハイスコアを読む
 ; ---------------------------------------------------------------------
 LOADHISCORE:
-        LD      A,0x02                  ; Read Data
-        CALL    DPUTCMD
-        LD      A,1
-        CALL    DPUTDAT                 ; 1 セクタ
+        CALL    DPROBE2
+        JR      Z,.got                  ; ドライブ 2 の記録を読んだ
         XOR     A
-        CALL    DPUTDAT                 ; ドライブ 0
-        LD      A,HS_TRACK
-        CALL    DPUTDAT
-        LD      A,HS_SECTOR
-        CALL    DPUTDAT
-        LD      A,0x03                  ; Send Data
-        CALL    DPUTCMD
-        LD      HL,SECBUF
-        LD      B,0                     ; 256 バイト
-.lp:
-        CALL    DGETDAT
-        LD      (HL),A
-        INC     HL
-        DJNZ    .lp
+        LD      (HSDRIVE),A
+        CALL    DREAD
+.got:
         ; 目印を確かめる
         CALL    HSRESET                 ; まず最初の表に
         LD      A,(SECBUF)
@@ -74,11 +64,93 @@ LOADHISCORE:
         JP      HSSETTOP
 
 S_OLDNAME:      DB      "---"
+HSDRIVE:        DB      0               ; 記録を読み書きするドライブ (0 / 1。変数の領域が満杯なのでここに)
+
+; ---------------------------------------------------------------------
+; DPROBE2 - ドライブ 2 に記録のあるディスクが入っているか
+;   出力: Z = ある (SECBUF に読んである)。HSDRIVE = 1 になる
+; ディスクのないドライブを読むとサブシステムが止まってしまうので、
+; 先に Sense Device Status の bit3 (ROM がディスクありの印に使う) を見る。
+; QUASI88 は入れ替え直後の 1 回目に 0 を返すので何回か聞く。
+; ---------------------------------------------------------------------
+DPROBE2:
+        LD      A,0x17                  ; Set Surface Mode: 全ドライブ両面
+        CALL    DPUTCMD                 ; (片面のままだとトラック 78 を読めない)
+        LD      A,0x0F
+        CALL    DPUTDAT
+        LD      A,1
+        LD      (HSDRIVE),A
+        LD      B,4
+.sense:
+        LD      A,0x14                  ; Sense Device Status
+        CALL    DPUTCMD
+        LD      A,1
+        CALL    DPUTDAT
+        CALL    DGETDAT
+        AND     0x08
+        JR      NZ,.disk
+        DJNZ    .sense
+        INC     B                       ; NZ: ディスクがない
+        RET
+.disk:
+        CALL    DREAD
+        RET     NZ
+        LD      A,(SECBUF)
+        CP      HS_MAGIC2
+        RET     Z
+        CP      HS_MAGIC
+        RET
+
+; ---------------------------------------------------------------------
+; DREAD - HSDRIVE の記録セクタを SECBUF に読む。Z = 読めた
+;   読めなかったときは SECBUF をさわらない
+; ---------------------------------------------------------------------
+DREAD:
+        LD      A,0x02                  ; Read Data
+        CALL    DSECCMD
+        LD      A,0x06                  ; Send Result Status
+        CALL    DPUTCMD
+        CALL    DGETDAT
+        CP      0xC0                    ; 正常終了・データあり
+        RET     NZ
+        LD      A,0x03                  ; Send Data
+        CALL    DPUTCMD
+        LD      HL,SECBUF
+        LD      B,0                     ; 256 バイト
+.lp:
+        CALL    DGETDAT
+        LD      (HL),A
+        INC     HL
+        DJNZ    .lp
+        XOR     A                       ; Z
+        RET
+
+; DSECCMD - コマンド A を記録セクタ 1 つ分のパラメータつきで送る
+DSECCMD:
+        CALL    DPUTCMD
+        LD      A,1                     ; 1 セクタ
+        CALL    DPUTDAT
+        LD      A,(HSDRIVE)
+        CALL    DPUTDAT
+        LD      A,HS_TRACK
+        CALL    DPUTDAT
+        LD      A,HS_SECTOR
+        JP      DPUTDAT
 
 ; ---------------------------------------------------------------------
 ; SAVEHISCORE - ハイスコアをディスクに書く
+;   ドライブ 2 に書くときは、記録のディスクがまだ入っているか確かめる。
+;   抜かれたり入れ替えられたりしていれば、ここからドライブ 1 に書く。
 ; ---------------------------------------------------------------------
 SAVEHISCORE:
+        LD      A,(HSDRIVE)
+        OR      A
+        JR      Z,.fill
+        CALL    DPROBE2
+        JR      Z,.fill
+        XOR     A
+        LD      (HSDRIVE),A
+.fill:
         LD      HL,SECBUF
         LD      BC,256
         XOR     A
@@ -94,15 +166,7 @@ SAVEHISCORE:
         LDIR
 
         LD      A,0x01                  ; Write Data
-        CALL    DPUTCMD
-        LD      A,1
-        CALL    DPUTDAT
-        XOR     A
-        CALL    DPUTDAT
-        LD      A,HS_TRACK
-        CALL    DPUTDAT
-        LD      A,HS_SECTOR
-        CALL    DPUTDAT
+        CALL    DSECCMD
         LD      HL,SECBUF
         LD      B,0
 .lp:
@@ -113,8 +177,7 @@ SAVEHISCORE:
         ; 結果ステータスを読み捨てる
         LD      A,0x06
         CALL    DPUTCMD
-        CALL    DGETDAT
-        RET
+        JP      DGETDAT
 
 ; =====================================================================
 ; ディスクサブシステムとの 8255 ハンドシェイク (起動セクタと同じ手順)

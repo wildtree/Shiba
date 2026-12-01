@@ -470,11 +470,13 @@ CHAINDROP:
 ; =====================================================================
 ; 三角形の判定 (元の C# 版の Evaluate)
 ; =====================================================================
-; 入力: TRI_AX..TRI_CY, EVAL_ID, EVAL_STEAL, EVAL_COLLECT
+; 入力: TRI_AX..TRI_CY, EVAL_ID, EVAL_STEAL,
+;       EVAL_COLLECT (0 = AI の下見。箱が大きいと概算 / 1 = 本番。マスを集める /
+;                     2 = 正確に数えるだけ)
 ; 出力: EV_N = 新しく取れるマス数 (0 なら作れない)
 ;       ARR_INTRI: bit0 = 三角形の内側, bit2 = 辺または頂点の上, bit3 = 今回取るマス
 ;                  bit4..6 = 辺 0..2 の外側か辺の上 (EVALCROSS が使う)
-;       EVAL_COLLECT != 0 なら ARR_FILLQ に取れるマスの添字を積む
+;       EVAL_COLLECT = 1 なら ARR_FILLQ に取れるマスの添字を積む
 ; =====================================================================
 
 EVALUATE:
@@ -888,8 +890,8 @@ EVALPASS:
         OR      9
         LD      (IX+0),A
         LD      A,(EVAL_COLLECT)
-        OR      A
-        JR      Z,.p2done
+        DEC     A                       ; 1 = 集める / 2 = 数えるだけ
+        JR      NZ,.p2done
         ; 添字 = EV_CY*32 + EV_CX  (B は x のループ回数なので触らない)
         LD      A,(EV_CY)
         LD      L,A

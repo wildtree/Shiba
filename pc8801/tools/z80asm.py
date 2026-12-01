@@ -587,9 +587,9 @@ class Assembler:
             return True
         if mnem == 'ASSERT':
             if self.pass_no == 2 and not self.ev(args[0]):
-                msg = decode_string(args[1]) if len(args) > 1 else b''
-                raise AsmError("ASSERT 失敗: %s (%s)"
-                               % (args[0], msg.decode('utf-8', 'replace')))
+                # メッセージは日本語のことがあるのでバイト列にせずそのまま出す
+                msg = args[1].strip()[1:-1] if len(args) > 1 else ''
+                raise AsmError("ASSERT 失敗: %s (%s)" % (args[0], msg))
             return True
         if mnem == 'END':
             return True

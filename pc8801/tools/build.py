@@ -146,10 +146,13 @@ def main(argv=None):
     pad = body + bytes((-len(body)) % SECTOR)
     disk.write_linear(0, 2, pad)
     # ハイスコアと実績のセクタ
+    # 記録がなくても最初の表を今の形で書いておく。目印があるので、このディスクを
+    # コピーすればそのままドライブ 2 の記録用ディスクとして使える (src/disk.asm)
+    defaults = records.defaults_from_image(img, syms)
     if kept is None:
-        disk.put(records.HS_TRACK, records.HS_SECTOR, bytes(256))   # まだ記録なし
+        kept = records.Records(scores=list(defaults))
+        disk.put(records.HS_TRACK, records.HS_SECTOR, records.write(kept, defaults))
     else:
-        defaults = records.defaults_from_image(img, syms)
         disk.put(records.HS_TRACK, records.HS_SECTOR, records.write(kept, defaults))
         say("記録を引き継ぎました: %s%s" % (
             keep_from, '' if kept.magic == records.CURRENT_MAGIC

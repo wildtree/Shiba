@@ -41,8 +41,14 @@ SENSE = {'p40b3': 0, 'dsw1': 0x03, 'dsw2': 0x40}
 
 class DiskSub:
     # 結果ステータス: bit7 I/O 終了, bit6 読み出しバッファにデータあり, bit0 エラー
-    def __init__(self, disk, verbose=0, subrom=None):
+    def __init__(self, disk, verbose=0, subrom=None, disk2=None):
         self.disk = disk
+        # ドライブごとのディスク (None = 入っていない)
+        self.disks = [disk, disk2]
+        # QUASI88 は入れ替え直後 (起動時も) の最初の Sense Device Status で
+        # ディスクありの印 (bit3) を返さない。その癖をまねる
+        self.sensed = [False, False]
+        self.hung = None        # ディスクのないドライブを読み書きして止まった理由
         self.verbose = verbose
         # サブシステム側のメモリ (0000-07FF がシステム ROM、5000- が読み出しバッファ)
         self.subram = bytearray(0x10000)
@@ -181,6 +187,15 @@ class DiskSub:
                 continue
             yield from self.command(data)
 
+    def drive(self, drv):
+        """drv のディスク。入っていなければ止まる (ROM がディスクを待ち続ける)。"""
+        d = self.disks[drv] if drv < len(self.disks) else None
+        if d is None:
+            self.hung = "ディスクのないドライブ %d を読み書きした (実機ではサブ CPU が止まる)" % drv
+            self.note(self.hung)
+            yield from self.wait(lambda: False)
+        return d
+
     def note(self, msg):
         self.log.append(msg)
         if self.verbose:
@@ -199,6 +214,7 @@ class DiskSub:
             trk, _ = yield from self.recv()
             sec, _ = yield from self.recv()
             self.note("Write drv=%d trk=%d sec=%d nsec=%d" % (drv, trk, sec, nsec))
+            disk = yield from self.drive(drv)
             total = (nsec or 256) * 256
             buf = bytearray()
             for _ in range(total):
@@ -207,7 +223,7 @@ class DiskSub:
             ok = True
             for i in range(nsec or 256):
                 try:
-                    self.disk.put(trk, sec + i, buf[i * 256:(i + 1) * 256])
+                    disk.put(trk, sec + i, buf[i * 256:(i + 1) * 256])
                 except ValueError:
                     ok = False
             self.status = 0x80 if ok else 0x81
@@ -218,11 +234,12 @@ class DiskSub:
             trk, _ = yield from self.recv()
             sec, _ = yield from self.recv()
             self.note("Read drv=%d trk=%d sec=%d nsec=%d" % (drv, trk, sec, nsec))
+            disk = yield from self.drive(drv)
             self.buffer = bytearray()
             n = nsec or 256
             err = False
             for i in range(n):
-                s = self.disk.get(trk, sec + i)
+                s = disk.get(trk, sec + i)
                 if s is None:
                     err = True
                     s = bytearray(256)
@@ -252,7 +269,12 @@ class DiskSub:
             return
         if cmd == 0x14:                                  # Sense Device Status
             drv, _ = yield from self.recv()
-            yield from self.send(0x38)                   # 両面・トラック0・レディ
+            here = drv < len(self.disks) and self.disks[drv] is not None
+            first = drv < len(self.sensed) and not self.sensed[drv]
+            if drv < len(self.sensed):
+                self.sensed[drv] = True
+            # bit5 レディ / bit4 トラック 0 / bit3 両面 (ROM はディスクありの印に使う)
+            yield from self.send(0x38 if here and not first else 0x30)
             return
         if cmd == 0x17:                                  # Set Surface Mode
             m, _ = yield from self.recv()
@@ -391,7 +413,7 @@ class DiskSub:
 # ==========================================================================
 
 class PC88:
-    def __init__(self, romdir=ROMDIR_DEFAULT, disk=None, verbose=0):
+    def __init__(self, romdir=ROMDIR_DEFAULT, disk=None, verbose=0, disk2=None):
         self.verbose = verbose
         self.ram = bytearray(0x10000)
         self.hi_tvram = bytearray(0x1000)
@@ -445,7 +467,9 @@ class PC88:
 
         self.disk = disk or d88mod.blank_2d()
         subrom = self.load_rom('disk.rom', 0x800, True)
-        self.fdd = DiskSub(self.disk, verbose=verbose, subrom=bytes(subrom))
+        self.disk2 = disk2
+        self.fdd = DiskSub(self.disk, verbose=verbose, subrom=bytes(subrom),
+                           disk2=disk2)
         self.cpu = z80cpu.Z80(self)
         self.frame = 0
 
@@ -904,6 +928,7 @@ def png_bytes(w, h, raw_rgb_with_filter):
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument('disk', nargs='?', help='D88 イメージ')
+    ap.add_argument('disk2', nargs='?', help='ドライブ 2 の D88 イメージ')
     ap.add_argument('--romdir', default=ROMDIR_DEFAULT)
     ap.add_argument('--frames', type=int, default=180)
     ap.add_argument('--png')
@@ -918,7 +943,8 @@ def main(argv=None):
     args = ap.parse_args(argv)
 
     disk = d88mod.Disk.load(args.disk) if args.disk else d88mod.blank_2d()
-    m = PC88(romdir=args.romdir, disk=disk, verbose=args.verbose)
+    disk2 = d88mod.Disk.load(args.disk2) if args.disk2 else None
+    m = PC88(romdir=args.romdir, disk=disk, verbose=args.verbose, disk2=disk2)
 
     if args.boot == 'direct':
         if not args.bin:

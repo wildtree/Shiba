@@ -263,6 +263,10 @@ AI_TMP1         EQU _V
 _V              EQU _V + 1
 AI_ATTEMPT      EQU _V
 _V              EQU _V + 1
+AI_EXN          EQU _V                  ; 選ばない電柱の数
+_V              EQU _V + 1
+AI_EX           EQU _V                  ; 選ばない電柱 (AI_EXMAX 本)
+_V              EQU _V + AI_EXMAX
 AI_CAUT         EQU _V
 _V              EQU _V + 1
 AI_LOOK         EQU _V

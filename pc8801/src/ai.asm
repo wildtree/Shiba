@@ -96,7 +96,7 @@ AICTL:
         CP      2
         JR      C,.pee
         CALL    SETTRI_FROMCHAIN
-        XOR     A
+        LD      A,2                     ; 概算でなく正確に (本番と同じ結果になるように)
         LD      (EVAL_COLLECT),A
         LD      A,(IY+D_TERRID)
         LD      (EVAL_ID),A
@@ -200,7 +200,8 @@ AITAKE:
         SCF
         RET
 .none:
-        ; 行ける電柱がない: ぶらぶらして、しばらくしてから探しなおす
+        ; 行ける電柱がない: ほかの犬のなわばりに閉じ込められている。
+        ; 元の版と同じく、閉じ込められた範囲の中を歩き回るだけ。
         XOR     A
         LD      (FL_STATE),A
         LD      (IY+D_TARGET),0xFF
@@ -490,6 +491,9 @@ CHOOSETARGET:
         LD      A,2
         LD      (AI_ATTEMPT),A
 CT_ATTEMPT:
+        XOR     A
+        LD      (AI_EXN),A              ; 選ばない電柱の一覧を空に
+CT_RETRY:
         ; いちばん低い値。0x8000 にすると引き算があふれて符号判定が狂うので
         ; 少し余裕をもたせてある
         LD      HL,0xC000
@@ -507,6 +511,19 @@ CT_LOOP:
         CALL    CHAINHAS
         OR      A
         JP      NZ,CT_NEXT
+        ; 選ばない電柱 (三角形が作れなかった候補 / 捨てたばかりの印)
+        LD      A,(AI_EXN)
+        OR      A
+        JR      Z,.noex
+        LD      B,A
+        LD      HL,AI_EX
+        LD      A,(POLEI)
+.exl:
+        CP      (HL)
+        JP      Z,CT_NEXT
+        INC     HL
+        DJNZ    .exl
+.noex:
         LD      A,(POLEI)
         CALL    POLEPTR
         PUSH    HL
@@ -575,7 +592,7 @@ CT_ENDLOOP:
         LD      A,(BESTIDX)
         LD      (TMPB0),A
         CALL    SETTRI_FROMCHAIN
-        XOR     A
+        LD      A,2                     ; 概算でなく正確に (本番で取り消されないように)
         LD      (EVAL_COLLECT),A
         LD      A,(IY+D_TERRID)
         LD      (EVAL_ID),A
@@ -586,7 +603,7 @@ CT_ENDLOOP:
         LD      HL,(EV_N)
         LD      A,H
         OR      L
-        JR      Z,CT_FAILED
+        JR      Z,CT_NEXTBEST
 CT_ACCEPT:
         LD      A,(BESTIDX)
         LD      (IY+D_TARGET),A
@@ -596,7 +613,12 @@ CT_FAILED:
         LD      A,(IY+D_CHAINN)
         CP      2
         JR      C,CT_GIVEUP
-        ; 組み直す: いちばん古い印を捨てる
+        ; 組み直す: いちばん古い印を捨てる。捨てた電柱はすぐに 2 本目として
+        ; 選びなおさない (同じ 2 本の電柱を行ったり来たりしないように)
+        LD      A,(IY+D_CHAIN)
+        LD      (AI_EX),A
+        LD      A,1
+        LD      (AI_EXN),A
         LD      A,(IY+D_CHAIN+1)
         LD      (IY+D_CHAIN),A
         LD      A,(IY+D_CHAIN+2)
@@ -607,10 +629,27 @@ CT_FAILED:
         LD      A,(AI_ATTEMPT)
         DEC     A
         LD      (AI_ATTEMPT),A
-        JP      NZ,CT_ATTEMPT
+        JP      NZ,CT_RETRY
 CT_GIVEUP:
         LD      (IY+D_TARGET),0xFF
         RET
+CT_NEXTBEST:
+        ; 3 本目の候補で三角形が作れなかった: その電柱を外して、次によい
+        ; 候補を選びなおす (元の版は全部の候補を正確に判定している)。
+        ; 判定は重いので 3 つまで。全部だめなら組み直す。
+        LD      A,(AI_EXN)
+        CP      AI_EXMAX-1
+        JR      NC,CT_FAILED
+        LD      E,A
+        LD      D,0
+        LD      HL,AI_EX
+        ADD     HL,DE
+        LD      A,(BESTIDX)
+        LD      (HL),A
+        LD      A,E
+        INC     A
+        LD      (AI_EXN),A
+        JP      CT_RETRY
 
 ; --- 1 本目: 近くて、ほかの犬の印があればうれしい -------------------
 CT_FIRST:
