@@ -155,7 +155,9 @@ MULS88:
         LEAU    D,U
         PULS    A
         ASLA
-        ADCA    #0
+        BCC     .zz2
+        ORA     #1
+.zz2
         BHS     .skip
         PSHS    A
         LDD     <ZD
@@ -167,9 +169,9 @@ MULS88:
 .zero:
         LDA     MUL_SGN
         TSTA
-        BNE     .zz2
+        BNE     .zz3
         RTS
-.zz2
+.zz3
         CLRA
         STU     <ZH
         SUBA    <ZL
@@ -197,9 +199,9 @@ MULU88:
         STB     <ZE
         LDA     <ZB
         TSTA
-        BNE     .zz3
+        BNE     .zz4
         RTS
-.zz3
+.zz4
         LDB     #8
         STB     <ZB
 .lp:
@@ -208,7 +210,9 @@ MULU88:
         LEAU    D,U
         PULS    A
         ASLA
-        ADCA    #0
+        BCC     .zz5
+        ORA     #1
+.zz5
         BHS     .skip
         PSHS    A
         LDD     <ZD
@@ -241,9 +245,9 @@ ABS16:
         STU     <ZH
         LDB     <ZH
         BITB    #(1<<(7))
-        BNE     .zz4
+        BNE     .zz6
         RTS
-.zz4
+.zz6
         CLRA
         STU     <ZH
         SUBA    <ZL
@@ -463,9 +467,9 @@ STARTPEE:
         ; 柴犬なら最初のしずくをすぐ鳴らす (元の版は _dripT = 0)
         LDA     D_FLAGS,Y
         ANDA    #DF_PLAYER
-        BNE     .zz5
+        BNE     .zz7
         RTS
-.zz5
+.zz7
         CLRA
         STA     DRIPT
         RTS
@@ -734,15 +738,15 @@ EVALUATE:
         TFR     U,D
         STU     <ZH
         ORA     <ZL
-        BNE     .zz6
+        BNE     .zz8
         RTS
-.zz6
+.zz8
         LDA     EVAL_STEAL
         TSTA
         ; ボス犬はなわばりごと奪うので見ない
-        BEQ     .zz7
+        BEQ     .zz9
         RTS
-.zz7
+.zz9
         BRA     EVALCROSS
 
 ; ---------------------------------------------------------------------
@@ -1233,14 +1237,14 @@ EVALPASS:
         BEQ     .rowlp
         LDA     EV_PASS
         CMPA    #2
-        BEQ     .zz8
+        BEQ     .zz10
         RTS
-.zz8
+.zz10
         LDA     EVAL_OTHER
         TSTA
-        BNE     .zz9
+        BNE     .zz11
         RTS
-.zz9
+.zz11
         LDU     #0
         TFR     U,D
         EXG     A,B
@@ -1533,12 +1537,12 @@ MINMAXBC:
         STA     <ZB
 .nomin:
         CMPA    <ZC
-        BHS     .zz10
+        BHS     .zz12
         RTS
-.zz10
-        BNE     .zz11
+.zz12
+        BNE     .zz13
         RTS
-.zz11
+.zz13
         STA     <ZC
         RTS
 

@@ -576,6 +576,9 @@ CT_BACK:
         LD      A,(POLEI)
         LD      (BESTIDX),A
 CT_NEXT:
+        ; FM-7: 候補を 1 本見るごとに帰線を数える (翻訳したコードは遅く、
+        ; 犬が多いと選ぶのに数フレームかかって曲が伸びるため)
+        CALL    VBPOLL
         LD      A,(POLEI)
         INC     A
         LD      (POLEI),A

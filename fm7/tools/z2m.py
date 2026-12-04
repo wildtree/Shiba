@@ -683,7 +683,9 @@ class Translator:
     # ------------------------------------------------------------- 回転・シフト・ビット
 
     def i_rlca(self, a):
-        self.emit('ASLA', 'ADCA    #0')
+        # ASLA のあと bit0 に回す。ADCA #0 だと C が 0 に戻ってしまう (ORA は C を変えない)
+        z = self.uniq()
+        self.emit('ASLA', 'BCC     %s' % z, 'ORA     #1', z)
 
     def i_rrca(self, a):
         z = self.uniq()
@@ -724,7 +726,7 @@ class Translator:
     def i_rlc(self, a):
         t = a[0].strip()
         if t.upper() == 'A':
-            return self.emit('ASLA', 'ADCA    #0')
+            return self.i_rlca(a)
         if t.upper() in ('H', 'L'):
             raise TransError("RLC H/L")
         _, dop, _ = self.src(t)
