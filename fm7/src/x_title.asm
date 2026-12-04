@@ -319,7 +319,7 @@ TITLEDRAW:
         LDA     #C_GRASS2
         STA     TXTCOL
         LDU     #S_T_VER
-        ; 右端にそろえる ("FM-7 v1.0.7" は 11 文字)
+        ; 右端にそろえる ("FM-7 v1.0.8" は 11 文字)
         LDB     #80-1-11
         STB     <ZB
         LDB     #T_COPY_Y
@@ -941,7 +941,7 @@ S_T_COPY:
         DB      "Copyright ",0x7F," 2026 wildtree with Claude AI",0
 S_T_VER:
         ; 版番号は PC版・Android版とそろえる (変えたら上の桁位置も)
-        DB      "FM-7 v1.0.7",0
+        DB      "FM-7 v1.0.8",0
 S_T_RED:
         DB      "RED",0
 S_T_BLACK:
